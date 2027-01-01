@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Retro Stealth Runner v2</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  body {
+    background: #060913;
+    color: #e6f4ff;
+    font-family: 'Segoe UI', system-ui, -apple-system, monospace;
+    overflow: hidden;
+    touch-action: none;
+    height: 100vh;
+    width: 100vw;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #wrap {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at center, #0c1426 0%, #05070f 100%);
+  }
+  canvas#game {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    box-shadow: 0 0 36px rgba(0, 240, 255, 0.14);
+    border: 1px solid rgba(0, 240, 255, 0.25);
+  }
+  .scanlines {
+    pointer-events: none;
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      rgba(0, 0, 0, 0.14) 0px,
+      rgba(0, 0, 0, 0.14) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+    opacity: 0.45;
+  }
+  #hud {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 10px 14px;
+    pointer-events: none;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-shadow: 0 0 8px rgba(0,240,255,0.55);
+    z-index: 10;
+  }
+  .hud-group { display: flex; flex-direction: column; gap: 5px; }
+  .hud-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .badge {
+    background: rgba(10, 18, 36, 0.82);
+    border: 1px solid rgba(0, 240, 255, 0.35);
+    padding: 4px 9px;
+    border-radius: 6px;
+    color: #9be8ff;
+  }
+  .badge b { color: #00f0ff; }
+  #alarm-wrap {
+    width: 150px; height: 10px;
+    background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(255, 90, 90, 0.55);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  #alarm-bar {
+    width: 0%; height: 100%;
+    background: linear-gradient(90deg, #00ff9c, #ffdf00, #ff2e55);
+    transition: width 0.08s linear;
+  }
+  .hud-btns {
+    display: flex; gap: 8px; pointer-events: auto;
+  }
+  .icon-btn {
+    background: rgba(10, 18, 36, 0.85);
+    color: #00f0ff;
+    border: 1px solid rgba(0, 240, 255, 0.4);
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  #mobile-controls {
+    display: none;
+    position: fixed;
+    bottom: 14px;
+    left: 14px;
+    right: 14px;
+    justify-content: space-between;
+    align-items: flex-end;
+    pointer-events: none;
+    z-index: 12;
+  }
+  .touch-cluster {
+    display: grid;
+    grid-template-columns: repeat(2, 62px);
+    gap: 8px;
+    pointer-events: auto;
+  }
+  .tbtn {
+    width: 62px; height: 62px;
+    border-radius: 50%;
+    border: 2px solid rgba(0,240,255,0.65);
+    background: rgba(0, 240, 255, 0.14);
+    color: #fff;
+    font-weight: 800;
+    font-size: 11px;
+    display: flex; align-items: center; justify-content: center;
+    letter-spacing: 0.5px;
+    backdrop-filter: blur(2px);
+  }
+  .tbtn.warn { border-color: rgba(255, 223, 0, 0.75); background: rgba(255, 223, 0, 0.14); }
+  .tbtn.emp { border-color: rgba(255, 0, 225, 0.75); background: rgba(255, 0, 225, 0.16); }
+  .tbtn.hack { border-color: rgba(0, 255, 156, 0.75); background: rgba(0, 255, 156, 0.16); }
+  @media (pointer: coarse) { #mobile-controls { display: flex; } }
+
+  #overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 8, 18, 0.9);
+    backdrop-filter: blur(5px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 18px;
+    z-index: 20;
+    overflow-y: auto;
+  }
+  #overlay.hidden { display: none; }
+  h1 {
+    font-size: clamp(1.7rem, 5.5vw, 3rem);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: #00f0ff;
+    text-shadow: 0 0 18px rgba(0,240,255,0.75), 0 0 36px rgba(255,0,225,0.35);
+    margin-bottom: 8px;
+  }
+  .sub {
+    color: #b7c8e6;
+    font-size: 14px;
+    max-width: 560px;
+    line-height: 1.5;
+    margin-bottom: 16px;
+  }
+  .legend {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 8px;
+    width: 100%;
+    max-width: 560px;
+    margin-bottom: 18px;
+    text-align: left;
+  }
+  .leg-item {
+    background: rgba(14, 24, 48, 0.8);
+    border: 1px solid rgba(0, 240, 255, 0.25);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+  .sq { width: 12px; height: 12px; border-radius: 2px; flex-shrink: 0; }
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  button.primary {
+    background: linear-gradient(135deg, #00f0ff, #00ff9c);
+    color: #050812;
+    border: none;
+    padding: 12px 30px;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    border-radius: 40px;
+    cursor: pointer;
+    box-shadow: 0 0 22px rgba(0,240,255,0.5);
+  }
+  button.secondary {
+    background: transparent;
+    color: #00f0ff;
+    border: 1px solid rgba(0,240,255,0.55);
+    padding: 10px 22px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    border-radius: 40px;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="960" height="576"></canvas>
+</div>
+<div class="scanlines"></div>
+
+<div id="hud">
+  <div class="hud-group">
+    <div class="hud-row">
+      <div class="badge">SECTOR <b id="ui-sector">1/4</b></div>
+      <div class="badge">TERM <b id="ui-term">0/2</b></div>
+      <div class="badge">TIME <b id="ui-time">0.0s</b></div>
+    </div>
+    <div class="hud-row">
+      <div class="badge">ALARM <b id="ui-alarm-pct">0%</b></div>
+      <div id="alarm-wrap"><div id="alarm-bar"></div></div>
+      <div class="badge" id="ui-status" style="color:#00ff9c;">HIDDEN</div>
+    </div>
+  </div>
+  <div class="hud-group" style="align-items:flex-end;">
+    <div class="hud-btns">
+      <button class="icon-btn" id="btn-pause">PAUSE</button>
+      <button class="icon-btn" id="btn-mute">SFX ON</button>
+    </div>
+    <div class="hud-row">
+      <div class="badge">EMP <b id="ui-emp">1</b></div>
+      <div class="badge">PING <b id="ui-ping">RDY</b></div>
+      <div class="badge">BEST <b id="ui-best">--</b></div>
+    </div>
+  </div>
+</div>
+
+<div id="mobile-controls">
+  <div style="font-size:11px;color:rgba(155,232,255,0.7);background:rgba(6,10,22,0.5);padding:5px 8px;border-radius:8px;">Drag left side to move</div>
+  <div class="touch-cluster">
+    <div class="tbtn hack" id="m-hack">HACK</div>
+    <div class="tbtn" id="m-dash">DASH</div>
+    <div class="tbtn warn" id="m-ping">PING</div>
+    <div class="tbtn emp" id="m-emp">EMP</div>
+  </div>
+</div>
+
+<div id="overlay">
+  <h1>Retro Stealth Runner v2</h1>
+  <p class="sub">
+    Slip past vision cones, use <b>Hideouts</b>, hack all <b>Terminals</b>, and reach the <b>Exit</b> before the alarm hits 100%.
+    Guards can radio a second guard for <b>BACKUP</b> when suspicious!
+  </p>
+  <div class="legend">
+    <div class="leg-item"><span class="dot" style="background:#00f0ff"></span><span><b>You</b> (WASD / Drag)</span></div>
+    <div class="leg-item"><span class="sq" style="background:#173f3a;border:1px solid #00ff9c"></span><span><b>HIDE</b> Hideout Zone</span></div>
+    <div class="leg-item"><span class="sq" style="background:#00ff9c"></span><span><b>Terminal</b> (Hold E)</span></div>
+    <div class="leg-item"><span class="dot" style="background:#ffdf00"></span><span><b>Guard ?</b> / <b>!</b> Backup</span></div>
+    <div class="leg-item"><span class="sq" style="background:#ff3355"></span><span><b>Laser Gate</b> (Timed)</span></div>
+    <div class="leg-item"><span class="sq" style="background:#ff00e1"></span><span><b>EMP (F)</b> Disables 4s</span></div>
+  </div>
+  <p class="sub" style="font-size:12px;margin-bottom:16px;">
+    <b>PC:</b> WASD/Arrows Move &bull; <b>Space/Shift</b> Dash (Noisy) &bull; <b>E</b> Hack &bull; <b>Q</b> Lure Ping &bull; <b>F</b> EMP &bull; <b>P</b> Pause
+  </p>
+  <div class="btn-row">
+    <button class="primary" id="start-btn">Start Sector 1</button>
+    <button class="secondary" id="reset-save-btn">Clear Best Times</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const W = 960, H = 576;
+
+  // Responsive canvas scaling
+  function fitCanvas() {
+    const scale = Math.min(window.innerWidth / W, window.innerHeight / H);
+    canvas.style.width = (W * scale) + 'px';
+    canvas.style.height = (H * scale) + 'px';
+  }
+  window.addEventListener('resize', fitCanvas);
+  fitCanvas();
+
+  // UI elements
+  const uiSector = document.getElementById('ui-sector');
+  const uiTerm = document.getElementById('ui-term');
+  const uiTime = document.getElementById('ui-time');
+  const uiAlarmPct = document.getElementById('ui-alarm-pct');
+  const alarmBar = document.getElementById('alarm-bar');
+  const uiStatus = document.getElementById('ui-status');
+  const uiEmp = document.getElementById('ui-emp');
+  const uiPing = document.getElementById('ui-ping');
+  const uiBest = document.getElementById('ui-best');
+  const overlay = document.getElementById('overlay');
+  const startBtn = document.getElementById('start-btn');
+  const resetSaveBtn = document.getElementById('reset-save-btn');
+  const btnPause = document.getElementById('btn-pause');
+  const btnMute = document.getElementById('btn-mute');
+
+  // Web Audio
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  let audioCtx = null, muted = false;
+  function sfx(freq, dur = 0.12, type = 'sine', vol = 0.09, slide = 0) {
+    if (muted || !audioCtx) return;
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), audioCtx.currentTime + dur);
+    g.gain.setValueAtTime(vol, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  }
+  function unlockAudio() {
+    if (!audioCtx) audioCtx = new AudioCtx();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  }
+
+  // Persistence
+  const SAVE_KEY = 'rsr_v2_records';
+  let records = {};
+  try { records = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'); } catch { records = {}; }
+  function saveRecord(idx, timeSec, rank) {
+    const prev = records[idx];
+    if (!prev || timeSec < prev.time) {
+      records[idx] = { time: timeSec, rank };
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify(records)); } catch {}
+    }
+  }
+
+  // 4 Handcrafted Sectors
+  const LEVELS = [
+    {
+      name: 'Sector 1: Entry Grid',
+      spawn: { x: 70, y: 288 },
+      exit: { x: 890, y: 288, w: 46, h: 80 },
+      emp: 1,
+      walls: [
+        { x: 0, y: 0, w: 960, h: 24 }, { x: 0, y: 552, w: 960, h: 24 },
+        { x: 0, y: 0, w: 24, h: 576 }, { x: 936, y: 0, w: 24, h: 576 },
+        { x: 220, y: 120, w: 32, h: 150 }, { x: 220, y: 340, w: 32, h: 120 },
+        { x: 460, y: 24, w: 32, h: 170 }, { x: 460, y: 382, w: 32, h: 170 },
+        { x: 670, y: 180, w: 32, h: 216 }
+      ],
+      hideouts: [
+        { x: 140, y: 60, w: 68, h: 68 },
+        { x: 510, y: 254, w: 72, h: 68 }
+      ],
+      terminals: [
+        { x: 350, y: 110 },
+        { x: 790, y: 460 }
+      ],
+      lasers: [
+        { x1: 476, y1: 194, x2: 476, y2: 382, period: 4.0, onTime: 1.8, offset: 0 }
+      ],
+      cameras: [
+        { x: 660, y: 60, aMin: 1.6, aMax: 2.9, speed: 0.7, range: 210, fov: 0.48 }
+      ],
+      guards: [
+        { pts: [{ x: 340, y: 460 }, { x: 340, y: 190 }], speed: 78, range: 185, fov: 0.62 },
+        { pts: [{ x: 780, y: 140 }, { x: 780, y: 400 }], speed: 82, range: 180, fov: 0.62 }
+      ]
+    },
+    {
+      name: 'Sector 2: Twin Corridors',
+      spawn: { x: 70, y: 500 },
+      exit: { x: 890, y: 76, w: 46, h: 72 },
+      emp: 1,
+      walls: [
+        { x: 0, y: 0, w: 960, h: 24 }, { x: 0, y: 552, w: 960, h: 24 },
+        { x: 0, y: 0, w: 24, h: 576 }, { x: 936, y: 0, w: 24, h: 576 },
+        { x: 180, y: 140, w: 240, h: 28 }, { x: 180, y: 380, w: 240, h: 28 },
+        { x: 540, y: 140, w: 240, h: 28 }, { x: 540, y: 380, w: 240, h: 28 },
+        { x: 466, y: 240, w: 28, h: 96 }
+      ],
+      hideouts: [
+        { x: 100, y: 246, w: 68, h: 76 },
+        { x: 446, y: 60, w: 68, h: 60 },
+        { x: 790, y: 254, w: 72, h: 68 }
+      ],
+      terminals: [
+        { x: 290, y: 76 },
+        { x: 480, y: 486 },
+        { x: 670, y: 274 }
+      ],
+      lasers: [
+        { x1: 420, y1: 154, x2: 540, y2: 154, period: 3.8, onTime: 1.7, offset: 0.4 },
+        { x1: 420, y1: 394, x2: 540, y2: 394, period: 3.8, onTime: 1.7, offset: 2.0 }
+      ],
+      cameras: [
+        { x: 190, y: 36, aMin: 0.5, aMax: 1.9, speed: 0.85, range: 200, fov: 0.5 },
+        { x: 920, y: 510, aMin: 3.3, aMax: 4.5, speed: 0.8, range: 220, fov: 0.48 }
+      ],
+      guards: [
+        { pts: [{ x: 130, y: 100 }, { x: 380, y: 100 }], speed: 86, range: 190, fov: 0.62 },
+        { pts: [{ x: 230, y: 288 }, { x: 720, y: 288 }], speed: 92, range: 185, fov: 0.6 },
+        { pts: [{ x: 840, y: 480 }, { x: 560, y: 480 }], speed: 84, range: 185, fov: 0.6 }
+      ]
+    },
+    {
+      name: 'Sector 3: Server Vault',
+      spawn: { x: 66, y: 76 },
+      exit: { x: 890, y: 494, w: 46, h: 72 },
+      emp: 2,
+      walls: [
+        { x: 0, y: 0, w: 960, h: 24 }, { x: 0, y: 552, w: 960, h: 24 },
+        { x: 0, y: 0, w: 24, h: 576 }, { x: 936, y: 0, w: 24, h: 576 },
+        { x: 170, y: 24, w: 28, h: 210 }, { x: 170, y: 340, w: 28, h: 212 },
+        { x: 350, y: 150, w: 28, h: 276 },
+        { x: 560, y: 24, w: 28, h: 170 }, { x: 560, y: 382, w: 28, h: 170 },
+        { x: 740, y: 160, w: 28, h: 256 }
+      ],
+      hideouts: [
+        { x: 240, y: 470, w: 68, h: 64 },
+        { x: 434, y: 254, w: 68, h: 68 },
+        { x: 640, y: 52, w: 68, h: 64 }
+      ],
+      terminals: [
+        { x: 270, y: 80 },
+        { x: 468, y: 486 },
+        { x: 660, y: 288 }
+      ],
+      lasers: [
+        { x1: 184, y1: 234, x2: 184, y2: 340, period: 3.2, onTime: 1.5, offset: 0 },
+        { x1: 574, y1: 194, x2: 574, y2: 382, period: 3.6, onTime: 1.6, offset: 1.2 }
+      ],
+      cameras: [
+        { x: 340, y: 40, aMin: 1.8, aMax: 3.0, speed: 1.0, range: 220, fov: 0.5 },
+        { x: 730, y: 530, aMin: 3.7, aMax: 5.1, speed: 0.9, range: 220, fov: 0.5 }
+      ],
+      guards: [
+        { pts: [{ x: 268, y: 120 }, { x: 268, y: 420 }], speed: 94, range: 195, fov: 0.62 },
+        { pts: [{ x: 468, y: 100 }, { x: 468, y: 450 }], speed: 98, range: 195, fov: 0.62 },
+        { pts: [{ x: 840, y: 90 }, { x: 840, y: 430 }], speed: 102, range: 195, fov: 0.62 }
+      ]
+    },
+    {
+      name: 'Sector 4: Black Core',
+      spawn: { x: 70, y: 288 },
+      exit: { x: 890, y: 288, w: 46, h: 80 },
+      emp: 2,
+      walls: [
+        { x: 0, y: 0, w: 960, h: 24 }, { x: 0, y: 552, w: 960, h: 24 },
+        { x: 0, y: 0, w: 24, h: 576 }, { x: 936, y: 0, w: 24, h: 576 },
+        { x: 180, y: 110, w: 30, h: 120 }, { x: 180, y: 346, w: 30, h: 120 },
+        { x: 340, y: 210, w: 30, h: 156 },
+        { x: 465, y: 24, w: 30, h: 120 }, { x: 465, y: 432, w: 30, h: 120 },
+        { x: 590, y: 210, w: 30, h: 156 },
+        { x: 750, y: 110, w: 30, h: 120 }, { x: 750, y: 346, w: 30, h: 120 }
+      ],
+      hideouts: [
+        { x: 90, y: 60, w: 66, h: 66 },
+        { x: 446, y: 254, w: 68, h: 68 },
+        { x: 810, y: 448, w: 66, h: 66 }
+      ],
+      terminals: [
+        { x: 268, y: 80 },
+        { x: 268, y: 496 },
+        { x: 690, y: 80 },
+        { x: 690, y: 496 }
+      ],
+      lasers: [
+        { x1: 355, y1: 120, x2: 355, y2: 210, period: 3.0, onTime: 1.4, offset: 0 },
+        { x1: 605, y1: 366, x2: 605, y2: 456, period: 3.0, onTime: 1.4, offset: 1.5 },
+        { x1: 480, y1: 144, x2: 480, y2: 432, period: 4.4, onTime: 1.8, offset: 0.7 }
+      ],
+      cameras: [
+        { x: 480, y: 36, aMin: 0.7, aMax: 2.4, speed: 1.0, range: 225, fov: 0.48 },
+        { x: 480, y: 538, aMin: 3.9, aMax: 5.5, speed: 1.0, range: 225, fov: 0.48 }
+      ],
+      guards: [
+        { pts: [{ x: 268, y: 120 }, { x: 268, y: 456 }], speed: 100, range: 195, fov: 0.62 },
+        { pts: [{ x: 690, y: 456 }, { x: 690, y: 120 }], speed: 100, range: 195, fov: 0.62 },
+        { pts: [{ x: 410, y: 165 }, { x: 550, y: 165 }], speed: 94, range: 185, fov: 0.6 },
+        { pts: [{ x: 550, y: 410 }, { x: 410, y: 410 }], speed: 94, range: 185, fov: 0.6 }
+      ]
+    }
+  ];
+
+  // Game State
+  let levelIdx = 0;
+  let state = 'menu'; // menu | play | paused | win | lose
+  let level = null;
+  let elapsed = 0;
+  let alarm = 0;
+  let empLeft = 1;
+  let empTimer = 0;
+  let pingCd = 0;
+  let backupTextTimer = 0;
+  let rings = [];
+  let terminals = [];
+  let guards = [];
+  let cameras = [];
+  let player = { x: 70, y: 288, r: 12, vx: 0, vy: 0, dashTime: 0, dashCd: 0, inHide: false };
+  let keys = {};
+  let touch = { active: false, id: null, ox: 0, oy: 0, dx: 0, dy: 0 };
+  let mobileHack = false;
+  let lastTs = 0;
+  let ghostRun = true;
+
+  function loadLevel(idx) {
+    levelIdx = idx;
+    const def = LEVELS[idx];
+    level = def;
+    elapsed = 0;
+    alarm = 0;
+    empLeft = def.emp;
+    empTimer = 0;
+    pingCd = 0;
+    backupTextTimer = 0;
+    ghostRun = true;
+    rings = [];
+    player = { x: def.spawn.x, y: def.spawn.y, r: 12, vx: 0, vy: 0, dashTime: 0, dashCd: 0, inHide: false };
+    terminals = def.terminals.map(t => ({ x: t.x, y: t.y, prog: 0, done: false }));
+    cameras = def.cameras.map(c => ({ ...c, angle: (c.aMin + c.aMax) / 2, dir: 1, alert: false }));
+    guards = def.guards.map((g, i) => ({
+      id: i,
+      pts: g.pts,
+      ptIdx: 1 % g.pts.length,
+      x: g.pts[0].x,
+      y: g.pts[0].y,
+      angle: Math.atan2(g.pts[1 % g.pts.length].y - g.pts[0].y, g.pts[1 % g.pts.length].x - g.pts[0].x),
+      speed: g.speed,
+      range: g.range,
+      fov: g.fov,
+      mode: 'patrol', // patrol | suspicious | alert
+      timer: 0,
+      tx: g.pts[0].x,
+      ty: g.pts[0].y,
+      backupCd: 0
+    }));
+    const rec = records[idx];
+    uiBest.textContent = rec ? `${rec.rank} (${rec.time.toFixed(1)}s)` : '--';
+    uiSector.textContent = `${idx + 1}/${LEVELS.length}`;
+    updateHUD();
+  }
+
+  function updateHUD() {
+    const done = terminals.filter(t => t.done).length;
+    uiTerm.textContent = `${done}/${terminals.length}`;
+    uiTime.textContent = `${elapsed.toFixed(1)}s`;
+    uiAlarmPct.textContent = `${Math.floor(alarm)}%`;
+    alarmBar.style.width = `${Math.min(100, alarm)}%`;
+    uiEmp.textContent = empLeft;
+    uiPing.textContent = pingCd > 0 ? `${pingCd.toFixed(0)}s` : 'RDY';
+    if (backupTextTimer > 0) {
+      uiStatus.textContent = 'BACKUP CALLED!';
+      uiStatus.style.color = '#ffdf00';
+    } else if (alarm > 60) {
+      uiStatus.textContent = 'HIGH ALERT';
+      uiStatus.style.color = '#ff3355';
+    } else if (player.inHide) {
+      uiStatus.textContent = 'IN HIDEOUT';
+      uiStatus.style.color = '#00ff9c';
+    } else {
+      uiStatus.textContent = 'STEALTH';
+      uiStatus.style.color = '#9be8ff';
+    }
+  }
+
+  // Geometry helpers
+  function rectHitCircle(rx, ry, rw, rh, cx, cy, cr) {
+    const nx = Math.max(rx, Math.min(cx, rx + rw));
+    const ny = Math.max(ry, Math.min(cy, ry + rh));
+    return Math.hypot(cx - nx, cy - ny) < cr;
+  }
+
+  function segIntersect(x1, y1, x2, y2, x3, y3, x4, y4) {
+    const d = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+    if (Ma
