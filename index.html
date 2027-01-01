@@ -280,7 +280,6 @@
   const ctx = canvas.getContext('2d');
   const W = 960, H = 576;
 
-  // Responsive canvas scaling
   function fitCanvas() {
     const scale = Math.min(window.innerWidth / W, window.innerHeight / H);
     canvas.style.width = (W * scale) + 'px';
@@ -289,7 +288,6 @@
   window.addEventListener('resize', fitCanvas);
   fitCanvas();
 
-  // UI elements
   const uiSector = document.getElementById('ui-sector');
   const uiTerm = document.getElementById('ui-term');
   const uiTime = document.getElementById('ui-time');
@@ -305,27 +303,29 @@
   const btnPause = document.getElementById('btn-pause');
   const btnMute = document.getElementById('btn-mute');
 
-  // Web Audio
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   let audioCtx = null, muted = false;
   function sfx(freq, dur = 0.12, type = 'sine', vol = 0.09, slide = 0) {
     if (muted || !audioCtx) return;
-    const o = audioCtx.createOscillator();
-    const g = audioCtx.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(freq, audioCtx.currentTime);
-    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), audioCtx.currentTime + dur);
-    g.gain.setValueAtTime(vol, audioCtx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
-    o.connect(g); g.connect(audioCtx.destination);
-    o.start(); o.stop(audioCtx.currentTime + dur);
+    try {
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), audioCtx.currentTime + dur);
+      g.gain.setValueAtTime(vol, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + dur);
+    } catch {}
   }
   function unlockAudio() {
-    if (!audioCtx) audioCtx = new AudioCtx();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
+    try {
+      if (!audioCtx && AudioCtx) audioCtx = new AudioCtx();
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    } catch {}
   }
 
-  // Persistence
   const SAVE_KEY = 'rsr_v2_records';
   let records = {};
   try { records = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'); } catch { records = {}; }
@@ -337,7 +337,6 @@
     }
   }
 
-  // 4 Handcrafted Sectors
   const LEVELS = [
     {
       name: 'Sector 1: Entry Grid',
@@ -486,9 +485,8 @@
     }
   ];
 
-  // Game State
   let levelIdx = 0;
-  let state = 'menu'; // menu | play | paused | win | lose
+  let state = 'menu';
   let level = null;
   let elapsed = 0;
   let alarm = 0;
@@ -532,7 +530,7 @@
       speed: g.speed,
       range: g.range,
       fov: g.fov,
-      mode: 'patrol', // patrol | suspicious | alert
+      mode: 'patrol',
       timer: 0,
       tx: g.pts[0].x,
       ty: g.pts[0].y,
@@ -567,7 +565,6 @@
     }
   }
 
-  // Geometry helpers
   function rectHitCircle(rx, ry, rw, rh, cx, cy, cr) {
     const nx = Math.max(rx, Math.min(cx, rx + rw));
     const ny = Math.max(ry, Math.min(cy, ry + rh));
@@ -576,4 +573,6 @@
 
   function segIntersect(x1, y1, x2, y2, x3, y3, x4, y4) {
     const d = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
-    if (Ma
+    if (Math.abs(d) < 1e-6) return false;
+    const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / d;
+    const u = -((x
